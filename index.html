@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- 外部音声サーバーのブロックを解除する重要タグ -->
+  <meta name="referrer" content="no-referrer">
+  <title>イレスコ 英検 級別合格率目安チェック（5〜3級）</title>
+  <!-- Chart.js（レーダーチャート用） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Canvas-confetti（紙吹雪演出） -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- 外部CSS -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="quest-card">
+    <!-- 正誤フィードバック演出 -->
+    <div id="feedback" class="feedback-overlay">GREAT!</div>
+
+    <!-- 1. スタート画面 -->
+    <div id="screen-start" class="screen active">
+      <div class="title-banner">
+        <div class="title-sub">イレスコ探究ラボ ・ 5〜3級 まとめてチェック</div>
+        <div class="title-main">英検 合格率目安ナビ</div>
+        <p class="title-caption">全10問（約3〜5分）・合格目安ライン約60%で現在地をチェック！</p>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="player-name">キミの なまえ をおしえてね！</label>
+        <input type="text" id="player-name" class="text-input" placeholder="例: はると" maxlength="10">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">いまの がくねん は？</label>
+        <div class="grade-selector">
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '1年')">1年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '2年')">2年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '3年')">3年</button>
+          <button type="button" class="grade-btn active" onclick="selectGrade(this, '4年')">4年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '5年')">5年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '6年')">6年</button>
+          <button type="button" class="grade-btn grade-btn-wide" onclick="selectGrade(this, '中学生')">中学生</button>
+        </div>
+      </div>
+
+      <button type="button" class="btn-action" onclick="startQuest()">合格率目安チェックをはじめる！</button>
+
+      <!-- トップページ下部：何級がどのくらいのレベルかの参考表 -->
+      <section class="level-guide-section" aria-label="英検の級とレベルの目安">
+        <div class="level-guide-title">📚 どの級がどのくらいのレベル？（参考）</div>
+        <p class="level-guide-note">
+          合格ラインの目安は<strong>約60％</strong>。まずは今の「できた！」を確かめて、どの級から狙えそうか見てみよう！
+        </p>
+        <table class="level-table">
+          <thead>
+            <tr>
+              <th>級</th>
+              <th>レベル目安</th>
+              <th>チャレンジの目安</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="lv-badge lv5">5級</span></td>
+              <td>中学1年修了程度</td>
+              <td>最初の「できた！」にぴったり</td>
+            </tr>
+            <tr>
+              <td><span class="lv-badge lv4">4級</span></td>
+              <td>中学中級程度</td>
+              <td>表現が広がるステップ</td>
+            </tr>
+            <tr>
+              <td><span class="lv-badge lv3">3級</span></td>
+              <td>中学卒業程度</td>
+              <td>日常会話の大きな目安</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- 2. 診断・問題画面 -->
+    <div id="screen-quiz" class="screen">
+      <div class="quest-header">
+        <div class="q-step" id="q-counter">だい 1 / 10 もん</div>
+        <div class="exp-bar-bg">
+          <div class="exp-bar-fill" id="exp-bar"></div>
+        </div>
+      </div>
+
+      <div class="question-box">
+        <div class="badge-row">
+          <span class="lv-tag" id="q-level">英検5級レベル</span>
+          <span class="cat-badge" id="q-category">単語</span>
+        </div>
+        <div class="q-text" id="q-text">Loading...</div>
+        <button type="button" id="audio-btn" class="audio-btn" onclick="playQuestionAudio()" style="display: none;">
+          🔊 音声をきく（もう1かい）
+        </button>
+      </div>
+
+      <div class="options-grid" id="options-container">
+        <!-- 4択ボタン -->
+      </div>
+    </div>
+
+    <!-- 3. 結果画面 -->
+    <div id="screen-result" class="screen">
+      <div class="result-badge">
+        <div class="result-greeting" id="res-greeting">〇〇さんの チェック結果</div>
+        <div class="result-grade" id="res-level">英検4級 目安圏！</div>
+        <div class="result-score-sub" id="res-score-summary">正答率：60%（6 / 10問正解・合格目安ライン約60%）</div>
+      </div>
+
+      <!-- 級ごとの合格率目安カード -->
+      <div class="pass-rate-panel">
+        <div class="pass-rate-header">
+          <span class="pass-rate-title">📊 級ごとの合格率目安（60%ライン基準）</span>
+          <span class="pass-rate-note">※10問チェックに基づく目安</span>
+        </div>
+        <div id="level-rate-list" class="level-rate-list">
+          <!-- JSで5級・4級・3級の目安を描画 -->
+        </div>
+      </div>
+
+      <div class="radar-wrapper">
+        <canvas id="radarChart"></canvas>
+      </div>
+
+      <div class="message-card">
+        <div class="message-title" id="res-title">スーパーハイレベル！</div>
+        <div class="message-body" id="res-desc">
+          診断結果の解説がここに入ります。
+        </div>
+      </div>
+
+      <!-- 結果発表ページ：受験してみようかなと思わせる応援カード -->
+      <div class="encourage-card">
+        <div class="encourage-title">✨ 「ちょっと受験してみようかな？」と思ったら</div>
+        <ul class="encourage-list">
+          <li><strong>英検合格は約60％当たればOKが目安：</strong> 満点を目指すテストではなく、6割前後の手応えから合格を狙えます。</li>
+          <li><strong>日常会話は3級レベルでひとつの目安：</strong> まずは5級・4級で小さな「できた！」を重ねながら、無理なくステップアップできます。</li>
+          <li><strong>英語はコミュニケーションツールの一つ：</strong> 点数だけでなく、「伝わった！」「話せた！」と世界や人とのつながりを広げるための道具です。</li>
+        </ul>
+      </div>
+
+      <div class="notice-lab">
+        ★ この画面のまま、ラボの先生に声をかけてね！
+      </div>
+
+      <button type="button" class="btn-action btn-retry" onclick="resetQuest()">
+        もういちど 挑戦する
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // ★ スプレッドシート連携用GASのウェブアプリURL
+    // （GASのURLを使っている場合はここに貼り付けてください）
+    // ==========================================
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx7bcKrIkbDBdqXbu3N4eo6lgcn96n1y1B7MudNXIGsTMmlWJr7W105ckGBFhx4MJhgJg/exec';
+
+    // --- 状態管理 ---
+    let allQuestions = [];
+    let activeQuestions = [];
+    let currentIndex = 0;
+    let selectedGrade = '4年';
+    let playerName = '';
+    let radarChartInstance = null;
+    let isAnswering = false;
+
+    const categoryScores = {
+      '単語': { correct: 0, total: 0 },
+      'リスニング': { correct: 0, total: 0 },
+      '会話': { correct: 0, total: 0 },
+      '文法': { correct: 0, total: 0 }
+    };
+
+    const levelScores = {
+      '5': { correct: 0, total: 0 },
+      '4': { correct: 0, total: 0 },
+      '3': { correct: 0, total: 0 }
+    };
+
+    let totalCorrect = 0;
+
+    // --- 効果音生成（Web Audio API） ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    // --- オーディオプレイヤー（全端末安定再生用） ---
+    const sharedAudioPlayer = new Audio();
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+    function unlockAudioForMobile() {
+      if (!audioCtx) {
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      sharedAudioPlayer.src = SILENT_WAV;
+      sharedAudioPlayer.play().then(() => {
+        sharedAudioPlayer.pause();
+      }).catch(() => {});
+    }
+
+    function playSoundEffect(type) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      const now = audioCtx.currentTime;
+      if (type === 'correct') {
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.15);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else {
+        osc.frequency.setValueAtTime(196.00, now);
+        osc.frequency.exponentialRampToValueAtTime(164.81, now + 0.2);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+    }
+
+    // --- ハイブリッド英語リスニング音声 ---
+    let preferredFemaleVoice = null;
+
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return;
+
+      preferredFemaleVoice = voices.find(v =>
+        v.lang.startsWith('en') && (
+          v.name.includes('Samantha') ||
+          v.name.includes('Google US English') ||
+          v.name.includes('Victoria') ||
+          v.name.includes('Karen') ||
+          v.name.includes('Zira') ||
+          v.name.toLowerCase().includes('female')
+        )
+      ) || voices.find(v => v.lang.startsWith('en'));
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+      loadVoices();
+    }
+
+    function playOnlineFemaleVoice(text, isManualClick = false) {
+      const cleanText = text.trim();
+      const encoded = encodeURIComponent(cleanText);
+      const urls = [
+        `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=en-US&q=${encoded}`,
+        `https://api.streamelements.com/kappa/v2/speech?voice=Joanna&text=${encoded}`,
+        `https://dict.youdao.com/dictvoice?audio=${encoded}&type=2`
+      ];
+
+      let attempt = 0;
+      const audioBtn = document.getElementById('audio-btn');
+
+      function tryPlay() {
+        if (attempt >= urls.length) {
+          if (audioBtn) {
+            audioBtn.classList.add('pulse-attention');
+            audioBtn.innerHTML = '🔊 ここをタップして 音声をきく！';
+          }
+          return;
+        }
+
+        sharedAudioPlayer.onerror = () => {
+          attempt++;
+          tryPlay();
+        };
+
+        sharedAudioPlayer.src = urls[attempt];
+        sharedAudioPlayer.playbackRate = 0.92;
+
+        const playPromise = sharedAudioPlayer.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => {
+              if (audioBtn) {
+                audioBtn.classList.remove('pulse-attention');
+                audioBtn.innerHTML = '🔊 もう1かい 聞く';
+              }
+            })
+            .catch(() => {
+              if (!isManualClick && audioBtn) {
+                audioBtn.classList.add('pulse-attention');
+                audioBtn.innerHTML = '🔊 ここをタップして 音声をきく！';
+              } else {
+                attempt++;
+                tryPlay();
+              }
+            });
+        }
+      }
+
+      tryPlay();
+    }
+
+    function speakEnglish(text, isManualClick = false) {
+      if (!text) return;
+      sharedAudioPlayer.pause();
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      loadVoices();
+
+      if ('speechSynthesis' in window && preferredFemaleVoice) {
+        const uttr = new SpeechSynthesisUtterance(text);
+        uttr.voice = preferredFemaleVoice;
+        uttr.lang = 'en-US';
+        uttr.rate = 0.88;
+        uttr.pitch = 1.1;
+        uttr.onerror = () => playOnlineFemaleVoice(text, isManualClick);
+        window.speechSynthesis.speak(uttr);
+      } else {
+        playOnlineFemaleVoice(text, isManualClick);
+      }
+    }
+
+    // --- 画面遷移制御 ---
+    function showScreen(screenId) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById(screenId);
+      if (target) target.classList.add('active');
+    }
+
+    function selectGrade(btn, grade) {
+      document.querySelectorAll('.grade-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedGrade = grade;
+    }
+
+    // --- スプレッドシート（GAS API）から問題データを取得 ---
+    window.onload = async function() {
+      if (GAS_API_URL && GAS_API_URL.startsWith('https://')) {
+        try {
+          const response = await fetch(GAS_API_URL);
+          const data = await response.json();
+          if (Array.isArray(data) && data.length > 0) {
+            allQuestions = data;
+          }
+        } catch (err) {
+          console.warn('GASからの問題読込をスキップし、内蔵問題を使用します:', err);
+        }
+      }
+    };
+
+    function startQuest() {
+      unlockAudioForMobile();
+      loadVoices();
+      const nameInput = document.getElementById('player-name').value.trim();
+      playerName = nameInput || 'チャレンジャー';
+
+      setupQuestionPool();
+
+      currentIndex = 0;
+      totalCorrect = 0;
+      for (const cat in categoryScores) {
+        categoryScores[cat].correct = 0;
+        categoryScores[cat].total = 0;
+      }
+      for (const lv in levelScores) {
+        levelScores[lv].correct = 0;
+        levelScores[lv].total = 0;
+      }
+
+      showScreen('screen-quiz');
+      renderCurrentQuestion();
+    }
+
+    function setupQuestionPool() {
+      const defaultQuestions = [
+        { id:'D01', level:'5', category:'単語', questionText:'「<ruby>林檎<rt>りんご</rt></ruby>」を英語でいうと？', audioText:'', correctAnswer:'apple', options:['apple','orange','banana','grape'] },
+        { id:'D02', level:'5', category:'リスニング', questionText:'音声をきいて、正しい返事をえらぼう。', audioText:'Good morning!', correctAnswer:'Good morning!', options:['Good morning!','Good night.','Goodbye.','Thank you.'] },
+        { id:'D03', level:'5', category:'会話', questionText:'A: How are you?<br>B: ( &nbsp; )', audioText:'', correctAnswer:'I am fine.', options:['I am fine.','I am ten.','Yes, I am.','No, thank you.'] },
+        { id:'D04', level:'4', category:'単語', questionText:'「<ruby>昨日<rt>きのう</rt></ruby>」を意味する英語は？', audioText:'', correctAnswer:'yesterday', options:['yesterday','tomorrow','today','weekend'] },
+        { id:'D05', level:'4', category:'リスニング', questionText:'音声をきいて、質問の答えをえらぼう。', audioText:'What sport do you like?', correctAnswer:'I like tennis.', options:['I like tennis.','I have a dog.','At two oclock.','Yes, I do.'] },
+        { id:'D06', level:'4', category:'会話', questionText:'A: What time is it now?<br>B: ( &nbsp; )', audioText:'', correctAnswer:'It is four thirty.', options:['It is four thirty.','It is sunny.','It is ten dollars.','It is my bag.'] },
+        { id:'D07', level:'4', category:'文法', questionText:'空欄に入る言葉をえらぼう。<br>She ( &nbsp; ) to music yesterday.', audioText:'', correctAnswer:'listened', options:['listened','listen','listens','listening'] },
+        { id:'D08', level:'3', category:'単語', questionText:'「〜に興味がある」という意味のセットは？', audioText:'', correctAnswer:'be interested in', options:['be interested in','be good at','be surprised at','be famous for'] },
+        { id:'D09', level:'3', category:'リスニング', questionText:'音声をきいて、適切なリアクションをえらぼう。', audioText:'Why were you late for school today?', correctAnswer:'Because I missed the bus.', options:['Because I missed the bus.','At eight in the morning.','I went by bicycle.','With my friends.'] },
+        { id:'D10', level:'3', category:'文法', questionText:'空欄に入る言葉をえらぼう。<br>This is the picture ( &nbsp; ) I took in Okinawa.', audioText:'', correctAnswer:'which', options:['which','who','where','when'] }
+      ];
+
+      const source = (allQuestions && allQuestions.length >= 10) ? allQuestions : defaultQuestions;
+
+      const q5 = source.filter(q => String(q.level) === '5');
+      const q4 = source.filter(q => String(q.level) === '4');
+      const q3 = source.filter(q => String(q.level) === '3');
+
+      const pickRandom = (arr, n) => {
+        const shuffled = [...arr].sort(() => 0.5 - Math.random());
+        return shuffled.slice(0, n);
+      };
+
+      // パターンB：5級3問・4級4問・3級3問の計10問構成
+      const pool = [
+        ...pickRandom(q5, 3),
+        ...pickRandom(q4, 4),
+        ...pickRandom(q3, 3)
+      ];
+
+      while (pool.length < 10 && source.length > pool.length) {
+        const remaining = source.filter(q => !pool.includes(q));
+        pool.push(remaining[Math.floor(Math.random
