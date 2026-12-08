@@ -201,40 +201,48 @@
     const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
     function unlockAudioForMobile() {
-      if (!audioCtx) {
-        audioCtx = new AudioContext();
+      try {
+        if (!audioCtx && AudioContext) {
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        sharedAudioPlayer.src = SILENT_WAV;
+        sharedAudioPlayer.play().then(() => {
+          sharedAudioPlayer.pause();
+        }).catch(() => {});
+      } catch (e) {
+        // 音声初期化失敗時も進行を妨げない
       }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      sharedAudioPlayer.src = SILENT_WAV;
-      sharedAudioPlayer.play().then(() => {
-        sharedAudioPlayer.pause();
-      }).catch(() => {});
     }
 
     function playSoundEffect(type) {
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      try {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
 
-      const now = audioCtx.currentTime;
-      if (type === 'correct') {
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.15);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
-        osc.start(now);
-        osc.stop(now + 0.35);
-      } else {
-        osc.frequency.setValueAtTime(196.00, now);
-        osc.frequency.exponentialRampToValueAtTime(164.81, now + 0.2);
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
-        osc.start(now);
-        osc.stop(now + 0.3);
+        const now = audioCtx.currentTime;
+        if (type === 'correct') {
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.15);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else {
+          osc.frequency.setValueAtTime(196.00, now);
+          osc.frequency.exponentialRampToValueAtTime(164.81, now + 0.2);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        }
+      } catch (e) {
+        // 効果音エラー時は無視
       }
     }
 
@@ -414,7 +422,6 @@
         return shuffled.slice(0, n);
       };
 
-      // パターンB：5級3問・4級4問・3級3問の計10問構成
       const pool = [
         ...pickRandom(q5, 3),
         ...pickRandom(q4, 4),
@@ -423,4 +430,309 @@
 
       while (pool.length < 10 && source.length > pool.length) {
         const remaining = source.filter(q => !pool.includes(q));
-        pool.push(remaining[Math.floor(Math.random
+        pool.push(remaining[Math.floor(Math.random() * remaining.length)]);
+      }
+
+      activeQuestions = pool;
+    }
+
+    function renderCurrentQuestion() {
+      isAnswering = false;
+      const q = activeQuestions[currentIndex];
+      const lvKey = ['5', '4', '3'].includes(String(q.level)) ? String(q.level) : '5';
+
+      if (categoryScores[q.category]) {
+        categoryScores[q.category].total++;
+      } else {
+        categoryScores[q.category] = { correct: 0, total: 1 };
+      }
+
+      levelScores[lvKey].total++;
+
+      document.getElementById('q-counter').innerText = `だい ${currentIndex + 1} / ${activeQuestions.length} もん`;
+      const progressPercent = (currentIndex / activeQuestions.length) * 100;
+      document.getElementById('exp-bar').style.width = `${progressPercent}%`;
+
+      document.getElementById('q-level').innerText = `英検${lvKey}級レベル`;
+      document.getElementById('q-category').innerText = q.category;
+      document.getElementById('q-text').innerHTML = q.questionText;
+
+      const audioBtn = document.getElementById('audio-btn');
+      audioBtn.classList.remove('pulse-attention');
+      audioBtn.innerHTML = '🔊 音声をきく（もう1かい）';
+
+      if (q.audioText && q.audioText.trim() !== '') {
+        audioBtn.style.display = 'inline-flex';
+        setTimeout(() => speakEnglish(q.audioText, false), 250);
+      } else {
+        audioBtn.style.display = 'none';
+      }
+
+      const container = document.getElementById('options-container');
+      container.innerHTML = '';
+      const shuffledOptions = [...q.options].sort(() => 0.5 - Math.random());
+
+      shuffledOptions.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn';
+        btn.innerText = opt;
+        btn.onclick = () => handleAnswer(opt, q.correctAnswer, btn);
+        container.appendChild(btn);
+      });
+    }
+
+    function playQuestionAudio() {
+      const q = activeQuestions[currentIndex];
+      if (q && q.audioText) {
+        speakEnglish(q.audioText, true);
+      }
+    }
+
+    function handleAnswer(selected, correct, targetBtn) {
+      if (isAnswering) return;
+      isAnswering = true;
+
+      unlockAudioForMobile();
+
+      const q = activeQuestions[currentIndex];
+      const lvKey = ['5', '4', '3'].includes(String(q.level)) ? String(q.level) : '5';
+      const isCorrect = (selected === correct);
+      const feedback = document.getElementById('feedback');
+
+      if (isCorrect) {
+        playSoundEffect('correct');
+        targetBtn.classList.add('correct');
+        totalCorrect++;
+        if (categoryScores[q.category]) categoryScores[q.category].correct++;
+        levelScores[lvKey].correct++;
+        feedback.innerText = 'GREAT! ✨';
+        feedback.style.color = '#4ade80';
+      } else {
+        playSoundEffect('wrong');
+        targetBtn.classList.add('wrong');
+        feedback.innerText = 'Nice Try! 👍';
+        feedback.style.color = '#f87171';
+      }
+
+      feedback.classList.add('show');
+
+      setTimeout(() => {
+        feedback.classList.remove('show');
+        currentIndex++;
+        if (currentIndex < activeQuestions.length) {
+          renderCurrentQuestion();
+        } else {
+          finishQuest();
+        }
+      }, 1100);
+    }
+
+    function calculateLevelEstimate(lvKey) {
+      const stat = levelScores[lvKey] || { correct: 0, total: 0 };
+      const lvAccuracy = stat.total > 0 ? Math.round((stat.correct / stat.total) * 100) : 0;
+      const totalAccuracy = Math.round((totalCorrect / Math.max(activeQuestions.length, 1)) * 100);
+
+      const blended = Math.round(lvAccuracy * 0.65 + totalAccuracy * 0.35);
+      const estimatedPassRate = Math.min(95, Math.max(15, blended));
+
+      const targetForSixty = Math.ceil(stat.total * 0.6);
+      const needMore = Math.max(0, targetForSixty - stat.correct);
+
+      let statusLabel = 'これから育てよう';
+      let statusClass = 'status-grow';
+      let hintText = needMore > 0 ? `あと${needMore}問の正解で60%ライン目安` : '全体正答率を伸ばすと60%圏内へ！';
+
+      if (estimatedPassRate >= 60) {
+        statusLabel = '合格目安（60%）圏内！';
+        statusClass = 'status-pass';
+        hintText = '60%ラインクリア目安！過去問にも挑戦しやすい段階です';
+      } else if (estimatedPassRate >= 45) {
+        statusLabel = 'あと少しで目安圏内！';
+        statusClass = 'status-near';
+        hintText = needMore > 0 ? `あと${needMore}問の正解で60%ラインに近づきます` : '全体正答率を伸ばすと60%圏内へ！';
+      }
+
+      return {
+        lvKey,
+        correct: stat.correct,
+        total: stat.total,
+        estimatedPassRate,
+        statusLabel,
+        statusClass,
+        hintText
+      };
+    }
+
+    function renderLevelRateCards() {
+      const container = document.getElementById('level-rate-list');
+      if (!container) return;
+
+      const levels = ['5', '4', '3'];
+      container.innerHTML = levels
+        .map(lv => {
+          const info = calculateLevelEstimate(lv);
+          return `
+            <div class="rate-row">
+              <div class="rate-row-top">
+                <span class="rate-lv-name">英検${info.lvKey}級（${info.correct}/${info.total}問正解）</span>
+                <span class="rate-status ${info.statusClass}">${info.statusLabel}</span>
+              </div>
+              <div class="rate-bar-wrap">
+                <div class="rate-bar-bg">
+                  <div class="rate-bar-fill ${info.statusClass}" style="width: ${info.estimatedPassRate}%;"></div>
+                  <span class="rate-target-line" title="合格目安 60%"></span>
+                </div>
+                <span class="rate-percent">目安 ${info.estimatedPassRate}%</span>
+              </div>
+              <div class="rate-hint">${info.hintText}</div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function finishQuest() {
+      document.getElementById('exp-bar').style.width = '100%';
+
+      const est3 = calculateLevelEstimate('3');
+      const est4 = calculateLevelEstimate('4');
+      const est5 = calculateLevelEstimate('5');
+
+      let recommended = '5級';
+      let title = '';
+      let desc = '';
+      let badgeLevel = '';
+
+      if (totalCorrect >= 8 || est3.estimatedPassRate >= 60) {
+        recommended = '3級';
+        badgeLevel = '英検3級 チャレンジ圏！';
+        title = '【神候補レベル】！';
+        desc = `${playerName}さんの英語パワーはバッチリ！中学卒業レベルの「英検3級」合格目安（約60%）が視野に入っています。まずは3級・4級の過去問や会話で手応えを確かめてみよう！`;
+      } else if (totalCorrect >= 5 || est4.estimatedPassRate >= 60) {
+        recommended = '4級';
+        badgeLevel = '英検4級 チャレンジ圏！';
+        title = '【天才候補レベル】！';
+        desc = `リスニングや表現の土台がしっかり育っています！中学中級の「英検4級」合格目安ラインに挑戦できる力があります。自信を持って一歩進もう！`;
+      } else if (totalCorrect >= 3 || est5.estimatedPassRate >= 60) {
+        recommended = '5級';
+        badgeLevel = '英検5級 チャレンジ圏！';
+        title = '【上等候補レベル】！';
+        desc = `最初の大きなステップ「英検5級」合格目安ラインにしっかり近づいています！まずは5級で「できた！」という成功体験をつかもう！`;
+      } else {
+        recommended = '5級準備';
+        badgeLevel = '5級準備クエスト スタート！';
+        title = '【スター候補レベル】！';
+        desc = `最後まで挑戦したキミはすごい！今はまだこれから育つ段階だからこそ、「5級準備」から楽しく単語や音に慣れていけば大丈夫。のびしろは無限大です！`;
+      }
+
+      const overallRate = Math.round((totalCorrect / Math.max(activeQuestions.length, 1)) * 100);
+      document.getElementById('res-greeting').innerText = `${playerName}さん（${selectedGrade}）のチェック結果`;
+      document.getElementById('res-level').innerText = badgeLevel;
+      document.getElementById('res-score-summary').innerText =
+        `総合正答率：${overallRate}%（${totalCorrect} / ${activeQuestions.length}問正解・合格目安ライン約60%）`;
+      document.getElementById('res-title').innerText = title;
+      document.getElementById('res-desc').innerText = desc;
+
+      renderLevelRateCards();
+
+      if (typeof confetti === 'function') {
+        confetti({
+          particleCount: 90,
+          spread: 60,
+          origin: { y: 0.6 }
+        });
+      }
+
+      renderRadarChart();
+      showScreen('screen-result');
+
+      if (GAS_API_URL && GAS_API_URL.startsWith('https://')) {
+        const payload = {
+          name: playerName,
+          grade: selectedGrade,
+          recommendedLevel: recommended,
+          totalScore: totalCorrect,
+          overallAccuracy: overallRate,
+          estimatedRates: {
+            '5級': est5.estimatedPassRate,
+            '4級': est4.estimatedPassRate,
+            '3級': est3.estimatedPassRate
+          },
+          categoryScores: {
+            '単語': categoryScores['単語'] ? categoryScores['単語'].correct : 0,
+            'リスニング': categoryScores['リスニング'] ? categoryScores['リスニング'].correct : 0,
+            '会話': categoryScores['会話'] ? categoryScores['会話'].correct : 0,
+            '文法': categoryScores['文法'] ? categoryScores['文法'].correct : 0
+          }
+        };
+
+        fetch(GAS_API_URL, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }).catch(err => console.warn('結果送信エラー:', err));
+      }
+    }
+
+    function renderRadarChart() {
+      const canvas = document.getElementById('radarChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+      const ctx = canvas.getContext('2d');
+      if (radarChartInstance) {
+        radarChartInstance.destroy();
+      }
+
+      const labels = ['単語力', 'リスニング力', '会話力', '文法力'];
+      const rawScores = [
+        categoryScores['単語'] ? (categoryScores['単語'].correct / Math.max(categoryScores['単語'].total, 1)) * 100 : 70,
+        categoryScores['リスニング'] ? (categoryScores['リスニング'].correct / Math.max(categoryScores['リスニング'].total, 1)) * 100 : 70,
+        categoryScores['会話'] ? (categoryScores['会話'].correct / Math.max(categoryScores['会話'].total, 1)) * 100 : 70,
+        categoryScores['文法'] ? (categoryScores['文法'].correct / Math.max(categoryScores['文法'].total, 1)) * 100 : 70
+      ];
+
+      const mappedData = rawScores.map(score => Math.max(Math.round(score), 40));
+
+      radarChartInstance = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '英語パワー',
+            data: mappedData,
+            backgroundColor: 'rgba(56, 189, 248, 0.35)',
+            borderColor: '#0284c7',
+            borderWidth: 3,
+            pointBackgroundColor: '#f59e0b',
+            pointBorderColor: '#ffffff',
+            pointRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          scales: {
+            r: {
+              min: 0,
+              max: 100,
+              ticks: { display: false, stepSize: 25 },
+              pointLabels: {
+                font: { family: "'M PLUS Rounded 1c', sans-serif", size: 13, weight: '700' },
+                color: '#334155'
+              },
+              grid: { color: '#cbd5e1' },
+              angleLines: { color: '#cbd5e1' }
+            }
+          },
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+    }
+
+    function resetQuest() {
+      showScreen('screen-start');
+    }
+  </script>
+</body>
+</html>
